@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.venv/
+repopulse-report.html
+report.json
+.DS_Store
