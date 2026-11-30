@@ -75,6 +75,31 @@ class RepoPulseTests(unittest.TestCase):
         self.assertEqual({f["path"] for f in c["files"]}, {"old.txt", "new.txt"})
         self.assertEqual((c["added"], c["deleted"]), (2, 2))
 
+    def test_date_filter_keeps_recent_ancestors_behind_old_commits(self):
+        for content, subject, stamp in [
+            ("ancestor\n", "recent ancestor", "2026-11-10T12:00:00+00:00"),
+            ("old bridge\n", "old bridge", "2026-11-01T12:00:00+00:00"),
+            ("tip\n", "recent tip", "2026-12-01T12:00:00+00:00"),
+        ]:
+            (self.repo / "a").write_text(content)
+            self.commit(subject, stamp)
+        commits = self.report()["commits"]
+        self.assertEqual({c["subject"] for c in commits}, {"recent ancestor", "recent tip"})
+        self.assertEqual({c["subject"]: c["deleted"] for c in commits},
+                         {"recent ancestor": 0, "recent tip": 1})
+
+    def test_date_filter_includes_last_utc_second_and_future_parent(self):
+        for content, subject, stamp in [
+            ("future\n", "future parent", "2026-12-02T00:00:00+00:00"),
+            ("last second\n", "last second", "2026-12-01T23:59:59+00:00"),
+            ("after midnight\n", "future tip", "2026-12-02T00:00:01+00:00"),
+        ]:
+            (self.repo / "a").write_text(content)
+            self.commit(subject, stamp)
+        commits = self.report()["commits"]
+        self.assertEqual([c["subject"] for c in commits], ["last second"])
+        self.assertEqual((commits[0]["added"], commits[0]["deleted"]), (1, 1))
+
     def test_merge_commit_excluded_and_detached_head(self):
         (self.repo / "a").write_text("base")
         self.commit("base")
