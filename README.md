@@ -23,7 +23,7 @@ The source link in the report opens GitHub only when clicked. The README badges 
 
 ## Try it in 30 seconds
 
-Requirements: **Python 3.10+** and **Git** on your PATH.
+Requirements: **Python 3.10+** and **Git 2.37+** on your PATH.
 
 ```sh
 git clone https://github.com/ssrezaan/repopulse.git
@@ -84,7 +84,7 @@ python -m unittest -v
 python repopulse.py --demo -o demo.html --force
 ```
 
-Tests create disposable real Git repositories and cover Unicode paths, binary files, date boundaries, time zones, renames, empty repositories, merge exclusion, detached HEAD, HTML injection, JSON export, and overwrite protection. CI runs the suite on Linux and Windows with Python 3.10 and 3.12.
+Tests create disposable real Git repositories and cover Unicode paths, binary files, date boundaries, time zones, out-of-order commit dates, renames, empty repositories, merge exclusion, detached HEAD, HTML injection, JSON export, and overwrite protection. CI runs the suite on Linux and Windows with Python 3.10 and 3.12.
 
 ```text
 repopulse.py       Git reader, CLI, deterministic demo, safe JSON embedding
@@ -94,7 +94,18 @@ demo.html         Ready-to-open example, generated from the same template
 preview.svg       Static illustration for this README
 ```
 
-Design choice: a small Python CLI plus a standalone report, so there is no build tool, database, hosted service, or dependency tree to maintain. Git history is currently scanned before date filtering for correct handling of non-monotonic commit dates; very large histories can use significant time and memory.
+Design choice: a small Python CLI plus a standalone report, so there is no build tool, database, hosted service, or dependency tree to maintain. Git filters the requested UTC date range **before computing file diffs and line statistics**. Older diffs are not generated or loaded into Python. The lightweight commit metadata walk still visits HEAD's ancestry using [`--since-as-filter`](https://git-scm.com/docs/git-log#Documentation/git-log.txt---since-as-filterltdategt), so an old-dated commit cannot hide newer-dated ancestors. Very large selected windows still produce larger reports and use more memory.
+
+## Performance
+
+Measured on the same full-history [CPython snapshot](https://github.com/python/cpython/tree/114f465d12ac5df7a78f021de02b6614d1ae15d4): **134,587 commits**, Windows 11, Ryzen 7 9800X3D, Python 3.12.10 and Git 2.55.0. Times include the CLI and HTML generation; cloning and correctness checks are excluded.
+
+| Window | Report commits | Before | Date filtering before diffs | Python peak RAM, before → after |
+| --- | ---: | ---: | ---: | ---: |
+| 90 days | 1,597 | 67.42 s | 2.61 s | 290.1 → 25.0 MiB |
+| 3650 days | 36,405 | 67.63 s | 35.12 s | 289.9 → 199.4 MiB |
+
+The 90-day repeat also took 2.61 s. All three generated HTML reports were byte-for-byte identical to the original reports. Commit sets matched an independent date selection from Git, and 24 commits per report were checked with `git diff-tree`. RAM is the Python process peak working set, excluding Git subprocesses and the browser. These are measurements on one machine and repository, not universal speed guarantees.
 
 ## ภาษาไทย
 
