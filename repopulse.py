@@ -37,7 +37,10 @@ def analyze(repo, days=90, today=None):
     if head.returncode == 0:
         # NUL-delimited numstat preserves tabs, newlines and Unicode in paths.
         # Disabling rename detection counts old/new paths independently.
+        # Filter before diffing, while preserving ancestors with out-of-order dates.
         raw = git(root, "log", "--no-merges", "--no-renames", "--numstat", "-z",
+                  f"--since-as-filter={start.isoformat()}T00:00:00+00:00",
+                  f"--until={today.isoformat()}T23:59:59+00:00",
                   "--format=%x00COMMIT%x00%H%x00%an%x00%cI%x00%s", "HEAD", "--")
         tokens = raw.split("\0")
         current = None
