@@ -1,134 +1,105 @@
-#!/usr/bin/env python3
-"""Turn a local Git history into one private, portable HTML report."""
+# RepoPulse
 
-import argparse
-from datetime import date, datetime, timedelta, timezone
-import json
-from pathlib import Path
-import random
-import subprocess
-import sys
+**Your code has a rhythm. See it.**
 
-VERSION = "1.0.0"
+Turn a local Git repository into a clean, interactive activity report — with Python's standard library, no accounts, and no runtime dependencies.
 
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab?style=flat-square)
+![Dependencies: zero](https://img.shields.io/badge/dependencies-zero-3d7557?style=flat-square)
+![License: MIT](https://img.shields.io/badge/license-MIT-d34c28?style=flat-square)
 
-def git(repo, *args):
-    result = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True,
-        encoding="utf-8", errors="replace", check=False,
-    )
-    if result.returncode:
-        raise ValueError(result.stderr.strip() or "Git command failed")
-    return result.stdout
+![RepoPulse dashboard preview](preview.svg)
 
+## What it does
 
-def analyze(repo, days=90, today=None):
-    """Read HEAD's non-merge history, using committer dates in UTC."""
-    today = today or datetime.now(timezone.utc).date()
-    start = today - timedelta(days=days - 1)
-    repo = Path(repo).resolve()
-    root = Path(git(repo, "rev-parse", "--show-toplevel").strip())
-    commits = []
-    # A valid repository may not have its first commit yet.
-    head = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
-                          capture_output=True, check=False)
-    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").strip() if head.returncode == 0 else git(
-        root, "symbolic-ref", "--short", "HEAD").strip()
-    if head.returncode == 0:
-        # NUL-delimited numstat preserves tabs, newlines and Unicode in paths.
-        # Disabling rename detection counts old/new paths independently.
-        raw = git(root, "log", "--no-merges", "--no-renames", "--numstat", "-z",
-                  "--format=%x00COMMIT%x00%H%x00%an%x00%cI%x00%s", "HEAD", "--")
-        tokens = raw.split("\0")
-        current = None
-        i = 0
-        while i < len(tokens):
-            token = tokens[i]
-            if token == "COMMIT":
-                sha, author, stamp, subject = tokens[i + 1:i + 5]
-                day = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc).date()
-                current = None
-                if start <= day <= today:
-                    current = dict(hash=sha, author=author, date=day.isoformat(),
-                                   subject=subject, files=[], added=0, deleted=0)
-                    commits.append(current)
-                i += 5
-                continue
-            if current and token.strip("\n"):
-                parts = token.lstrip("\n").split("\t", 2)
-                if len(parts) == 3:
-                    added, deleted, path = parts
-                    binary = added == "-" or deleted == "-"
-                    a, d = (0, 0) if binary else (int(added), int(deleted))
-                    current["files"].append(dict(path=path, added=a, deleted=d, binary=binary))
-                    current["added"] += a
-                    current["deleted"] += d
-            i += 1
-    commits.sort(key=lambda c: c["date"], reverse=True)
-    return dict(name=root.name, branch=branch, days=days, start=start.isoformat(),
-                end=today.isoformat(), demo=False, commits=commits)
+- Weekly activity chart and a daily contribution heatmap.
+- File hotspots ranked by how often each path changes.
+- Contributors, additions, deletions, and searchable recent commits.
+- 30-day, 90-day, and full-report views; responsive layout and print support.
+- A single self-contained HTML file that works offline. No CDN, fonts, analytics, or backend requests.
+- Machine-readable JSON export for your own tools.
 
+The source link in the report opens GitHub only when clicked. The README badges load from Shields.io on GitHub; the generated report has no external assets.
 
-def demo_data():
-    """Deterministic, fictional activity; never fabricates real Git commits."""
-    rng = random.Random(42)
-    end = date(2026, 12, 1)
-    paths = ["src/api/routes.py", "src/components/Board.tsx", "src/core/engine.py",
-             "tests/test_engine.py", "src/styles/tokens.css", "README.md",
-             "src/lib/cache.py", ".github/workflows/ci.yml"]
-    subjects = ["feat: add keyboard navigation", "fix: handle empty search results",
-                "perf: cache repeated queries", "test: cover offline recovery",
-                "docs: clarify setup instructions", "refactor: simplify board state",
-                "feat: export filtered results", "fix: preserve Unicode filenames"]
-    commits = []
-    for offset in range(90):
-        day = end - timedelta(days=offset)
-        count = rng.choices([0, 1, 2, 3, 5], [2, 4, 5, 3, 1])[0]
-        if day.weekday() >= 5:
-            count = min(count, 1)
-        for n in range(count):
-            files = [dict(path=p, added=rng.randint(2, 95), deleted=rng.randint(0, 32), binary=False)
-                     for p in rng.sample(paths, rng.randint(1, 3))]
-            commits.append(dict(hash=f"{rng.getrandbits(160):040x}", author=rng.choice(
-                ["Alex Chen", "Alex Chen", "Sam Rivera", "Mali Tan"]),
-                date=day.isoformat(), subject=rng.choice(subjects), files=files,
-                added=sum(f["added"] for f in files), deleted=sum(f["deleted"] for f in files)))
-    return dict(name="orbit-workspace", branch="main", days=90,
-                start=(end - timedelta(days=89)).isoformat(), end=end.isoformat(),
-                demo=True, commits=commits)
+## Try it in 30 seconds
 
+Requirements: **Python 3.10+** and **Git** on your PATH.
 
-def render(data):
-    template = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
-    # Prevent repository-controlled text from terminating the JSON script element.
-    payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c").replace(
-        ">", "\\u003e").replace("&", "\\u0026")
-    return template.replace("__REPOPULSE_DATA__", payload)
+```sh
+git clone https://github.com/ssrezaan/repopulse.git
+cd repopulse
+python repopulse.py --demo -o demo-local.html
+```
 
+Open `demo-local.html` in your browser. Or download the included [`demo.html`](demo.html) and open it directly.
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("repo", nargs="?", default=".", help="Local Git repository (default: .)")
-    parser.add_argument("--days", type=int, default=90, help="UTC calendar days, 1–3650 (default: 90)")
-    parser.add_argument("-o", "--output", type=Path, default=Path("repopulse-report.html"))
-    parser.add_argument("--json", action="store_true", help="Write JSON instead of HTML")
-    parser.add_argument("--demo", action="store_true", help="Use clearly labeled fictional data")
-    parser.add_argument("--force", action="store_true", help="Replace an existing output file")
-    parser.add_argument("--version", action="version", version=VERSION)
-    args = parser.parse_args(argv)
-    if not 1 <= args.days <= 3650:
-        parser.error("--days must be between 1 and 3650")
-    try:
-        data = demo_data() if args.demo else analyze(args.repo, args.days)
-        content = json.dumps(data, ensure_ascii=False, indent=2) if args.json else render(data)
-        with args.output.open("w" if args.force else "x", encoding="utf-8") as report:
-            report.write(content)
-        print(f"RepoPulse: {len(data['commits'])} commits -> {args.output.resolve()}")
-        return 0
-    except (OSError, ValueError) as error:
-        print(f"RepoPulse: {error}", file=sys.stderr)
-        return 1
+The demo is deterministic, explicitly labeled **fictional data**. It does not create commits, change your repository, or represent the author's contribution history.
 
+## Analyze a real repository
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+```sh
+# Report on this repository, last 90 UTC calendar days
+python repopulse.py .
+
+# Another repository, last year
+python repopulse.py /path/to/project --days 365 -o activity.html
+
+# JSON export
+python repopulse.py . --days 30 --json -o report.json
+
+# Intentionally replace a previously generated report
+python repopulse.py . --force
+```
+
+On Windows, use `py` if that is your Python launcher. Quote paths that contain spaces.
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `repo` | `.` | Path to a local working tree |
+| `--days` | `90` | Calendar days to include, from 1 to 3650 |
+| `-o`, `--output` | `repopulse-report.html` | Output filename; parent directory must exist |
+| `--json` | Off | Write JSON rather than HTML |
+| `--demo` | Off | Use fictional sample data instead of reading Git |
+| `--force` | Off | Allow replacing an existing output file |
+| `--version` | — | Print the version |
+
+Existing output files are protected unless `--force` is supplied. A failure prints a short error and exits with a nonzero status.
+
+## How the numbers work
+
+RepoPulse reads **non-merge commits reachable from HEAD**, using **committer dates normalized to UTC**. Today and the first day in the selected window are included. Future-dated commits are excluded. Identities are grouped by exact author name, not email; `.mailmap` aliases are not applied. The report includes no author emails or absolute repository paths.
+
+File touches count commits changing a path. Line changes are additions plus deletions, not the current codebase size. Rename detection is disabled, so renaming a file counts as a deletion of the old path and an addition of the new one. Binary files count as touched files with zero textual line changes. Merge resolutions themselves are excluded. Uncommitted changes and other branches outside HEAD's ancestry are not included.
+
+Activity bars group calendar days into seven-day bins starting at the visible range's first day; the last bin may be partial. The heatmap aligns to Monday. Search filters the top-file table by path and recent commits by message, author, or hash; summary totals remain for the whole selected date range.
+
+The HTML and JSON contain commit subjects, author names, and historical file paths. Review them before sharing a report from a private repository. Reports are created on your machine; RepoPulse does not upload them.
+
+**Commit counts are not productivity scores.** Use this to navigate change and start conversations, not rank people.
+
+## Development
+
+```sh
+python -m unittest -v
+python repopulse.py --demo -o demo.html --force
+```
+
+Tests create disposable real Git repositories and cover Unicode paths, binary files, date boundaries, time zones, renames, empty repositories, merge exclusion, detached HEAD, HTML injection, JSON export, and overwrite protection. CI runs the suite on Linux and Windows with Python 3.10 and 3.12.
+
+```text
+repopulse.py       Git reader, CLI, deterministic demo, safe JSON embedding
+dashboard.html    Report template, inline CSS and JavaScript
+test_repopulse.py  Standard-library integration tests
+demo.html         Ready-to-open example, generated from the same template
+preview.svg       Static illustration for this README
+```
+
+Design choice: a small Python CLI plus a standalone report, so there is no build tool, database, hosted service, or dependency tree to maintain. Git history is currently scanned before date filtering for correct handling of non-monotonic commit dates; very large histories can use significant time and memory.
+
+## ภาษาไทย
+
+เครื่องมือสรุปประวัติ Git เป็นแดชบอร์ด เปิดได้แบบออฟไลน์ ดูกราฟกิจกรรม ไฟล์ที่แก้บ่อย และผู้ร่วมพัฒนาได้ มีค้นหาและส่งออก JSON ไม่ต้องสมัครสมาชิกหรือใส่ API key ใช้ `python repopulse.py --demo` เพื่อทดลองก่อน แล้วเปิดไฟล์ `repopulse-report.html`
+
+## License
+
+[MIT](LICENSE) © 2026 ssrezaan
