@@ -46,7 +46,7 @@ def analyze(repo, days=90, today=None):
             token = tokens[i]
             if token == "COMMIT":
                 sha, author, stamp, subject = tokens[i + 1:i + 5]
-                day = datetime.fromisoformat(stamp).astimezone(timezone.utc).date()
+                day = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc).date()
                 current = None
                 if start <= day <= today:
                     current = dict(hash=sha, author=author, date=day.isoformat(),
